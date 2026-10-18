@@ -312,18 +312,43 @@ export function TimetableView({ meta, section, timetableData, lecturers, subject
 }
 
 /* ─── UNIFIED INDIVIDUAL TIMETABLE VIEW (all sems + sections in ONE table) ── */
-export function IndividualTimetableView({ lec, allSemData, meta, subjectColors: globalSubjectColors }) {
-  // Collect all time slots that this lecturer appears in, across all sems & sections
-  // Build a unified grid: rows = DAYS, cols = time slots
-  // Each cell shows: subject, section, sem, room
+export function IndividualTimetableView({
+  lec,
+  // NEW prop — full map of all semester data
+  allSemData,
+  // OLD props (from IndividualTimetable.jsx) — kept for backward compat
+  timetableData,
+  sections: sectionsOld,
+  meta,
+  subjectColors: passedSubjectColors,
+  sectionRooms: passedSectionRooms = {},
+  times: passedTimes = BASE_TIMES,
+  displayTimes: passedDisplayTimes = BASE_DISPLAY,
+}) {
+  // ── BACKWARD COMPAT ──────────────────────────────────────────────────────
+  // If old caller passes timetableData+sections instead of allSemData,
+  // wrap them into the allSemData shape so the rest of the function works.
+  const resolvedAllSemData = allSemData || (() => {
+    if (!timetableData || !meta?.semNum) return {};
+    return {
+      [meta.semNum]: {
+        timetable: timetableData,
+        subjectColors: passedSubjectColors || {},
+        sectionRooms: passedSectionRooms,
+        sectionCount: sectionsOld?.length || 3,
+        showExtraPeriod: (passedTimes || []).includes(EXTRA_TIME),
+      }
+    };
+  })();
+  // ─────────────────────────────────────────────────────────────────────────
 
-  const activeSems = SEMESTERS.filter(s => allSemData[s]);
+  const activeSems = SEMESTERS.filter(s => resolvedAllSemData[s]);
 
   // For each (day, time) slot, collect ALL assignments for this lecturer across all sems & sections
   const scheduleMap = {}; // key: "Day-time" -> array of { subject, section, semNum, room, batchLabel, color }
 
   activeSems.forEach(semNum => {
-    const d = allSemData[semNum];
+    const d = resolvedAllSemData[semNum];
     const timetable = d.timetable || {};
     const subjectColors = d.subjectColors || {};
     const sectionRooms = d.sectionRooms || {};
@@ -377,7 +402,7 @@ export function IndividualTimetableView({ lec, allSemData, meta, subjectColors: 
   });
 
   // Determine which time slots to show (union of all sems)
-  const hasExtra = activeSems.some(s => allSemData[s]?.showExtraPeriod);
+  const hasExtra = activeSems.some(s => resolvedAllSemData[s]?.showExtraPeriod);
   const TIMES = hasExtra ? [...BASE_TIMES, EXTRA_TIME] : BASE_TIMES;
   const DISPLAY = hasExtra ? [...BASE_DISPLAY, EXTRA_DISPLAY] : BASE_DISPLAY;
 
@@ -1044,6 +1069,7 @@ function ConflictBanner({ conflicts, onDismiss }) {
     </div>
   );
 }
+
 
 /* ─── MAIN APP ── */
 export default function CreateTimetable() {
@@ -1912,6 +1938,7 @@ export default function CreateTimetable() {
           </div>
         </Modal>
       )}
+
     </div>
   );
 }
